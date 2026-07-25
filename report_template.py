@@ -476,7 +476,7 @@ PLATFORMS = [
      "Register at <b>bing.com/webmasters</b> (one-click import from Google Search Console), submit your sitemap, and enable <b>IndexNow</b> so new pages index in minutes. Bing rewards exact-match keywords in titles more than Google does."),
     ("Microsoft Copilot",
      "The Bing index + Bing Places business listings.",
-     "Claim <b>bingplaces.com</b> — free, and it can sync automatically from your Google Business Profile."),
+     "Claim <b>Bing Places at bing.com/forbusiness</b> — free, and it can sync automatically from your Google Business Profile."),
     ("Google AI Mode / Gemini / AI Overviews",
      "Google's index, your Google Business Profile, and your schema.",
      "Complete your GBP and post 1–2× weekly; verify your site in Search Console; keep schema valid."),
