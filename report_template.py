@@ -586,6 +586,16 @@ E.append(KeepTogether([
     "businesses lock in a founding rate of $149/mo for life. Reply “CARE” to claim the founding rate, or <a href='https://buy.stripe.com/3cIeVedlYetkePX8kD9sk01' color='#1E8468'><b>start AO Care now at $249/mo</b></a>.",
     LIGHT_TEAL, TEAL),
   Spacer(1, 10),
+  Paragraph("Before you go", S["h2"]),
+  callout("THE QUESTION WORTH ASKING EVERY VENDOR",
+    "Every pass or fail in this report came from our own scan of your live site, not from anything "
+    "you told us. Your AO Score counts only what we verified ourselves. Anywhere we did ask you "
+    "directly, we labeled it plainly and never let it move your number.<br/><br/>"
+    "Carry that question into your next conversation with any vendor, including a future one with "
+    "us: which parts of this did they verify themselves, and which parts did you tell them? A report "
+    "that can't answer that isn't asking for your trust. It's asking you to skip checking.",
+    LIGHT_TEAL, TEAL),
+  Spacer(1, 10),
   Paragraph("Report prepared by Alejandro Ojeda · Be the Answer — aoaudit.com · Data: live site scan "
     "+ AI assistant tests, July 2026. Free-tier and platform behaviors change frequently; figures "
     "verified at time of writing.", S["small"]),
