@@ -389,8 +389,7 @@ if CLIENT.get("ai_mention"):
 P("THE PLAN", "kicker")
 P("Your 5 Priority Fixes", "h1")
 RULE()
-P("Ranked by impact on your score and on real AI recommendations. Impact and effort are rated out of 5 "
-  "— notice how much of this is high-impact, low-effort.", "small")
+P("In priority order. Impact and effort are rated out of 5.", "small")
 SP(4)
 for i, (title, why, how, impact, effort) in enumerate(CLIENT["fixes"], 1):
     dots = lambda n, c: f'<font color="{c}"><b>{"●"*n}</b></font><font color="#E7E1D6"><b>{"●"*(5-n)}</b></font>'

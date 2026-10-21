@@ -28,11 +28,14 @@ def mark(box, num, label):
     box.store(num, "+X-GM-LABELS", f'"{label}"')
 
 VERDICTS = {
-    "Agent-ready": "You're ahead of ~99% of businesses. This report shows how to protect the lead — this landscape shifts quarterly.",
-    "Visible, with gaps": "AI engines can find your business, but you're losing citations and agent-driven revenue at specific, fixable points. Every gap in this report is fixable — most within a weekend.",
-    "Half-invisible": "AI engines can find your website, but they can't confidently identify, quote, or transact with your business. In practice that means when someone asks ChatGPT or Google's AI for a recommendation in your category, the machines skip you for a competitor they can verify. Every gap in this report is fixable — most within a weekend.",
-    "Invisible to AI": "Right now, AI engines can't see, verify, or recommend your business — which means every AI answer in your category goes to someone else. The good news: everything in this report is fixable in weeks, with free tools.",
+    "Agent-ready": "You're in good shape. Machines can read your site well. Re-check every few months; this changes fast.",
+    "Visible, with gaps": "Machines can read most of your site. The fixes in this report close the gaps.",
+    "Half-readable": "Machines can read parts of your site, but key details are hard for them to find. The fixes in this report show what's in the way.",
+    "Hard for machines to read": "Google and AI have trouble reading your site right now. The fixes in this report are what's in the way.",
 }
+# old grade names from scans before 2026-10-20 map to the new honest wording
+VERDICTS["Half-invisible"] = VERDICTS["Half-readable"]
+VERDICTS["Invisible to AI"] = VERDICTS["Hard for machines to read"]
 ALL_ENGINES = ["ChatGPT / OpenAI", "Claude / Anthropic", "Gemini / Google AI",
                "Perplexity", "Meta AI", "Apple Intelligence / Siri", "Amazon Alexa+",
                "DuckDuckGo AI", "Model training (Common Crawl)", "ByteDance / Doubao"]
@@ -76,7 +79,7 @@ def fetch_reputation(business, site, locality=""):
 def build_client(data):
     """Transform the site's report_json into the template's CLIENT dict."""
     score = int(data["score"])
-    grade = data.get("grade", "Half-invisible")
+    grade = data.get("grade", "Half-readable")
     fixes = []
     for fx in data.get("fixes", [])[:5]:
         text = fx["f"]
@@ -104,7 +107,7 @@ def build_client(data):
         "date": date.today().strftime("%B %-d, %Y"),
         "score": score,
         "grade": grade,
-        "verdict": VERDICTS.get(grade, VERDICTS["Half-invisible"]),
+        "verdict": VERDICTS.get(grade, VERDICTS["Half-readable"]),
         "pillars": data["pillars"],
         "engines": {e: (e not in blocked) for e in ALL_ENGINES},
         "findings": findings,
@@ -233,6 +236,11 @@ def main():
         data = extract_report_json(parts[0][1])
         if not data:
             print(f"  lead {num.decode()}: no report_json (old-format lead) — flagged {HOLD_LABEL} for manual handling")
+            mark(box, num, HOLD_LABEL)
+            continue
+        if data.get("scan_status") in ("site_unreachable", "relay_outage") or data.get("score") in (None, "", "not scored"):
+            # scanner couldn't open the site: no real score exists. Never email a 0/100 report.
+            print(f"  lead {num.decode()}: scanner couldn't open the site — flagged {HOLD_LABEL} for a manual scan")
             mark(box, num, HOLD_LABEL)
             continue
         if data.get("relay_outage"):
