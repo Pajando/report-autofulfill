@@ -38,6 +38,10 @@ function onLead(e) {
     ].join('\n'),
   });
 
+  try { sendReply(a, site, scored, oneLine); } finally { if (scored) startRobot(); }
+}
+
+function sendReply(a, site, scored, oneLine) {
   // Fixed wording on purpose: nothing a visitor typed is sent out from this account except a plain web address.
   const email = oneLine(a.Email, 200);
   if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) || /@(example\.(com|org)|test\.com)$/i.test(email)) return;
@@ -50,5 +54,35 @@ function onLead(e) {
       ? `Hi,\n\nThanks for scanning ${safeSite}. Your AO Score is ${a.Score} out of 100.\n\nYour full report, with every finding explained and what to fix first, will be in this inbox within 48 hours.`
       : `Hi,\n\nThanks for asking us to check ${safeSite}.\n\nOur scanner couldn't open your site this time. That doesn't mean AI can't read it, so we didn't give you a score. We'll open your site by hand and email you what we find.`)
       + '\n\nQuestions? Just reply.\n\nAlejandro\naoaudit.com',
+  });
+}
+
+/**
+ * Starts the report robot now instead of waiting for GitHub's schedule, which can run hours late.
+ * The key lives in Project Settings > Script Properties as ROBOT_KEY, never in this code.
+ * If this fails, the lead is safe: the scheduled run still picks it up.
+ */
+function startRobot() {
+  const key = PropertiesService.getScriptProperties().getProperty('ROBOT_KEY');
+  if (!key) { console.log('No ROBOT_KEY yet. The scheduled run will send the report.'); return; }
+  let problem = '';
+  try {
+    const res = UrlFetchApp.fetch('https://api.github.com/repos/Pajando/report-autofulfill/actions/workflows/fulfill.yml/dispatches', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + key.trim(), Accept: 'application/vnd.github+json' },
+      payload: JSON.stringify({ ref: 'main' }),
+      muteHttpExceptions: true,
+    });
+    const code = res.getResponseCode();
+    if (code < 200 || code > 299) problem = 'GitHub answered ' + code;
+  } catch (err) { problem = 'could not reach GitHub'; }
+  if (!problem) { console.log('Robot started.'); return; }
+  console.error('Robot did not start: ' + problem);
+  MailApp.sendEmail({
+    to: Session.getEffectiveUser().getEmail(),
+    name: 'AO Audit robot',
+    subject: 'AO Audit: the report robot did not start right away',
+    body: `The lead is saved, and the report will go out on the next scheduled run, which can take hours.\n\nReason: ${problem}. If it says 401, the GitHub key expired or was removed and needs replacing.`,
   });
 }
