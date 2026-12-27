@@ -187,7 +187,7 @@ def send_report(user, pw, lead_email, client, pdf_path):
     first = "there" if client["contact"] == "you" else client["contact"].split()[0]
     biz = client["business"]
     msg = EmailMessage()
-    msg["From"] = f"Alejandro Ojeda, Ojeda Works <{user}>"
+    msg["From"] = f"Alejandro Ojeda at Ojeda Works <{user}>"
     msg["To"] = lead_email
     msg["Subject"] = f"Your AO Report — {biz} ({client['score']}/100)"
     msg["Bcc"] = user  # silent copy to Alejandro — identical email + PDF land in his inbox for every report sent
