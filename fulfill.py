@@ -201,7 +201,9 @@ def extract_report_json(raw_email):
         if not hit:
             continue
         # try the text as it is, then with HTML entities undone (HTML bodies)
-        for blob in (hit.group(1), html.unescape(hit.group(1))):
+        # mail servers wrap long lines, which puts raw line breaks inside the JSON text; undo that first
+        text = re.sub(r"\s*\r?\n\s*", " ", hit.group(1))
+        for blob in (text, html.unescape(text)):
             try:
                 data = json.JSONDecoder().raw_decode(blob)[0]
             except json.JSONDecodeError:
