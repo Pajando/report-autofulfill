@@ -18,6 +18,11 @@ from reportlab.graphics.shapes import Drawing, Rect, String, Line, Circle, Wedge
 # ================== CLIENT LOADED FROM JSON ==================
 import json, sys
 CLIENT = json.load(open(sys.argv[1]))
+from xml.sax.saxutils import escape
+SITE = escape(CLIENT["site"])
+FIXES = CLIENT["fixes"]; N = len(FIXES); GOAL = 85  # 85 is where the "Agent-ready" grade starts
+FIX_WORD = "fix" if N == 1 else "fixes"
+PROJECTED = CLIENT.get("projected")
 # ===================================================
 
 W, H = letter
@@ -61,7 +66,9 @@ def cover_page(cv, doc):
     cv.setFillColor(TEAL_BRIGHT); cv.setFont("Helvetica-Bold", 12)
     cv.drawString(1*inch, H-2.2*inch, "CONFIDENTIAL AO REPORT · ANSWER OPTIMIZATION")
     biz = CLIENT.get("business") or CLIENT["site"]
-    size = 38 if cv.stringWidth(biz, "Helvetica-Bold", 38) <= W - 2*inch else 30
+    size = 38
+    while size > 16 and cv.stringWidth(biz, "Helvetica-Bold", size) > W - 2*inch: size -= 1
+    while cv.stringWidth(biz, "Helvetica-Bold", size) > W - 2*inch: biz = biz.rstrip("…")[:-1] + "…"
     cv.setFillColor(INK); cv.setFont("Helvetica-Bold", size)
     cv.drawString(1*inch, H-2.95*inch, biz)
     cv.setFillColor(TEAL_BRIGHT); cv.rect(1*inch, H-3.22*inch, 1.6*inch, 0.08*inch, fill=1, stroke=0)
@@ -100,6 +107,7 @@ def content_page(cv, doc):
     biz = CLIENT.get("business") or ""
     left = f"AO REPORT — {biz.upper()} · {CLIENT['site'].upper()}" if biz \
            else f"AO REPORT — {CLIENT['site'].upper()}"
+    while cv.stringWidth(left, "Helvetica", 8) > 4.4*inch: left = left.rstrip("…")[:-1] + "…"
     cv.drawString(0.9*inch, 0.44*inch, left)
     cv.drawRightString(W-0.9*inch, 0.44*inch, f"BE THE ANSWER · AOAUDIT.COM   ·   {doc.page}")
     cv.restoreState()
@@ -183,7 +191,7 @@ RULE()
 summary = Table([[gauge(CLIENT["score"]),
                   Paragraph(f"<b>{CLIENT['grade']}.</b> {CLIENT['verdict']}",
                             st("v", fontSize=10.5, leading=16, spaceAfter=0))]],
-                colWidths=[1.85*inch, 4.85*inch])
+                colWidths=[2.3*inch, 4.4*inch])
 summary.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"MIDDLE"),
                              ("LEFTPADDING",(1,0),(1,0),14)]))
 E.append(summary)
@@ -197,36 +205,49 @@ P("AI companies don't publish a scoring rubric — these four pillars are how we
 SP(4)
 E.append(pillar_bars(CLIENT["pillars"]))
 SP(10)
-P("How you compare", "h2")
+P("Where you want to be", "h2")
 E.append(columns([("You today", CLIENT["score"]),
-                  ("Typical small biz (our estimate)", 38),
-                  ("AI-ready threshold", 85)], highlight=0))
+                  ("Agent-ready starts at", GOAL)], highlight=0))
 SP(10)
 if CLIENT.get("reputation") and CLIENT["reputation"].get("rating"):
     _rep = CLIENT["reputation"]
-    E.append(callout("WHAT REAL CUSTOMERS ALREADY SAY",
-      f"<b>{_rep['rating']}\u2605 across {_rep['count']} reviews on Google</b> (official Places data, pulled the day "
-      f"this report was built). Real people already trust you \u2014 the gap this report measures is whether the "
-      f"machines can SEE that trust and pass it on. Your reputation isn't the problem; your machine-visibility is.",
-      LIGHT_ACCENT if 'LIGHT_ACCENT' in dir() else PALE, TEAL))
+    E.append(callout("WHAT CUSTOMERS SAY ON GOOGLE",
+      f"<b>{_rep['rating']} stars from {_rep['count']} Google reviews</b>, checked the day this report was built. "
+      + ("Link your Google profile from your website, so machines can connect those reviews to you."
+         if _rep["count"] >= 10 else
+         "That's a small number of reviews. Ask happy customers for one, and reply to each one you get.")))
     SP(6)
-E.append(callout("OUR PROMISE",
-  "We verify everything the machines read, we test what the machines actually say, "
-  "and we re-test after the fixes — and we don't fake the parts nobody can measure."))
+E.append(callout("WHAT THIS REPORT COVERS",
+  "Your score counts only what our scan could read on your website. "
+  + ("We also asked AI tools about your business. Their answers are in this report."
+     if CLIENT.get("ai_mention") else
+     "We did not ask ChatGPT or other AI tools about you for this report. Near the end, we show you how to "
+     "do that yourself for free.")))
 SP(6)
-E.append(callout("THE HEADLINE",
-  f"You're already ahead of the typical small business ({CLIENT['score']} vs ~38) — your technical "
-  f"foundation is real. But the AI-ready threshold is 85, and the gap is concentrated in a handful of "
-  f"specific, fixable items on the next pages. Fix the five priorities and you clear it."))
+_s = CLIENT["score"]
+if not N:
+    _head = f"You scored {_s} and nothing we checked failed. Keep it that way with the steps in this report."
+elif _s >= GOAL:
+    _head = (f"You scored {_s}. Agent-ready starts at {GOAL}, so you're already there. "
+             f"The {FIX_WORD} in this report {'is' if N == 1 else 'are'} what's left to clean up.")
+elif PROJECTED is None:
+    _head = (f"You scored {_s}. Agent-ready starts at {GOAL}. "
+             f"The {FIX_WORD} in this report {'is' if N == 1 else 'are'} the place to start.")
+elif PROJECTED >= GOAL:
+    _head = (f"You scored {_s}. Agent-ready starts at {GOAL}. Finish the {FIX_WORD} in this report and "
+             f"our scan would score you about {PROJECTED}.")
+else:
+    _head = (f"You scored {_s}. Agent-ready starts at {GOAL}. The {FIX_WORD} in this report would bring you to about "
+             f"{PROJECTED}. After that, work through the other items marked FIX in the full list.")
+E.append(callout("THE HEADLINE", _head))
 PB()
 
 # ===== ENGINE ACCESS =====
 P("COVERAGE CHECK", "kicker")
 P("Which AI Ecosystems Can Read You", "h1")
 RULE()
-P("Every AI assistant, answer engine, and agent platform relies on crawlers that must be allowed to "
-  "read your site. One blocked line in robots.txt silently removes you from an entire ecosystem's "
-  "answers. We checked all ten major ecosystems:")
+P("AI tools send readers, called crawlers, to look at websites. A file on your site called robots.txt can "
+  "tell them to stay out. Here is what yours says to the ten we check:")
 SP(4)
 eng_rows = [[Paragraph("<b>AI ecosystem</b>", S["cellh"]),
              Paragraph("<b>Access</b>", S["cellh"]),
@@ -234,7 +255,7 @@ eng_rows = [[Paragraph("<b>AI ecosystem</b>", S["cellh"]),
 POWERS = {
     "ChatGPT / OpenAI": "ChatGPT answers, search citations, shopping recommendations",
     "Claude / Anthropic": "Claude answers and research citations",
-    "Gemini / Google AI": "Gemini grounding, AI Mode context, Spark agents",
+    "Gemini (apps & training)": "Gemini app answers and training. Google Search's own AI answers use the normal Googlebot instead.",
     "Perplexity": "Perplexity answers — the most citation-hungry engine",
     "Meta AI": "Meta AI across WhatsApp, Instagram, Facebook",
     "Apple Intelligence / Siri": "Siri and Apple Intelligence answers",
@@ -243,11 +264,14 @@ POWERS = {
     "Model training (Common Crawl)": "Training data feeding most future models",
     "ByteDance / Doubao": "TikTok ecosystem AI answers",
 }
-for eng, open_ in CLIENT["engines"].items():
-    eng_rows.append([Paragraph(f"<b>{eng}</b>", S["cell"]),
-                     Paragraph(f'<font color="{"#176350" if open_ else "#C0392B"}"><b>{"OPEN" if open_ else "BLOCKED"}</b></font>', S["cell"]),
+ACCESS = {"open": ("#176350", "OPEN"), "blocked": ("#C0392B", "BLOCKED"),
+          "training": ("#B4552D", "NO TRAINING"), "unknown": ("#5A554B", "NOT CHECKED")}
+engines = {k: v if isinstance(v, str) else ("open" if v else "blocked") for k, v in CLIENT["engines"].items()}
+for eng, acc in engines.items():
+    eng_rows.append([Paragraph(f"<b>{escape(eng)}</b>", S["cell"]),
+                     Paragraph(f'<font color="{ACCESS[acc][0]}"><b>{ACCESS[acc][1]}</b></font>', S["cell"]),
                      Paragraph(POWERS.get(eng, ""), S["celld"])])
-t = Table(eng_rows, colWidths=[2.0*inch, 0.85*inch, 3.85*inch], repeatRows=1)
+t = Table(eng_rows, colWidths=[2.0*inch, 1.2*inch, 3.5*inch], repeatRows=1)
 style = [("BACKGROUND",(0,0),(-1,0),NAVY),("VALIGN",(0,0),(-1,-1),"TOP"),
          ("LEFTPADDING",(0,0),(-1,-1),8),("RIGHTPADDING",(0,0),(-1,-1),8),
          ("TOPPADDING",(0,0),(-1,-1),5.5),("BOTTOMPADDING",(0,0),(-1,-1),5.5),
@@ -257,40 +281,45 @@ for r in range(1, len(eng_rows)):
 t.setStyle(TableStyle(style))
 E.append(t)
 SP(10)
-open_n = sum(1 for v in CLIENT["engines"].values() if v)
-E.append(callout("YOUR RESULT",
-  f"{open_n} of {len(CLIENT['engines'])} ecosystems can read your site. "
-  + ("That's the full board — your robots.txt is doing exactly what it should. The visibility gap is "
-     "not access; it's what the machines find once they're inside (next page)."
-     if open_n == len(CLIENT["engines"]) else
-     "Unblock the flagged crawlers in robots.txt — every blocked engine is an audience you can never reach.")))
+live = [e for e, a in engines.items() if a == "blocked"]
+train = [e for e, a in engines.items() if a == "training"]
+if "unknown" in engines.values():
+    _acc = ("We couldn't read your robots.txt file when we scanned your site. That was a hiccup on our side, so we "
+            "don't know who can get in, and it didn't count against your score. Run the free scan again to check.")
+elif not live and not train:
+    _acc = f"All {len(engines)} can read your site. Your robots.txt isn't keeping any of them out."
+else:
+    _acc = " ".join(filter(None, [
+        f"<b>Blocked today:</b> {escape(', '.join(live))}. These tools can't read your pages when a customer asks about you."
+        if live else "",
+        f"<b>Blocked for training only:</b> {escape(', '.join(train))}. This affects what future AI models learn about "
+        "you, not today's answers." if train else "",
+        "If you didn't choose this, ask whoever runs your website to remove those lines from robots.txt."]))
+E.append(callout("YOUR RESULT", _acc))
 SP(6)
 E.append(callout("WHY ACCESS ALONE ISN'T ENOUGH",
-  "Being readable is step 1 of 4. The full path to being recommended: <b>1) READ</b> — crawlers can "
-  "reach your pages (this page) → <b>2) UNDERSTAND</b> — schema and answer-shaped content tell them "
-  "exactly what you offer (Code + Content pillars) → <b>3) TRUST</b> — consistent profiles, reviews, and "
-  "mentions confirm you're real and good (Entity pillar) → <b>4) TRANSACT</b> — a booking or purchase "
-  "path they can complete (Agents pillar). You pass step 1 everywhere; the next pages show exactly "
-  "where steps 2–4 break down.", LIGHT_AMBER, AMBER))
+  "Getting in is only the first of four steps. <b>1) Read:</b> AI tools can open your pages. "
+  "<b>2) Understand:</b> your pages say clearly what you offer (Code and Content). <b>3) Trust:</b> your "
+  "profiles and contact details show you're real (Entity). <b>4) Act:</b> a customer, or an AI tool helping "
+  "them, can book or buy (Agents). The next pages show how you did on each check.", LIGHT_AMBER, AMBER))
 PB()
 
 # ===== FULL FINDINGS =====
 P("THE DETAIL", "kicker")
 P(f"All {len(CLIENT['findings'])} Checks, One by One", "h1")
 RULE()
-P("AI visibility involves hundreds of small signals; we test the ones with the strongest documented "
-  "effect on whether machines cite and recommend a business. Every item marked FIX points to exactly "
-  "where its solution lives — the numbered fixes on the next page, or the playbook.", "small")
+P("Items marked FIX with a number are explained in your fix list. Items marked Playbook are covered in the "
+  "playbook described on the last page. NOT CHECKED means we couldn't read it, so it didn't count.", "small")
 SP(4)
 f_rows = [[Paragraph("<b>Check</b>", S["cellh"]), Paragraph("<b>Result</b>", S["cellh"]),
            Paragraph("<b>What we found</b>", S["cellh"]),
            Paragraph("<b>Solved in</b>", S["cellh"])]]
 for label, ok, detail, fixref in CLIENT["findings"]:
     f_rows.append([Paragraph(label, S["cell"]),
-                   Paragraph(f'<font color="{"#176350" if ok else "#C0392B"}"><b>{"PASS" if ok else "FIX"}</b></font>', S["cell"]),
+                   Paragraph(f'<font color="{"#5A554B" if ok is None else "#176350" if ok else "#C0392B"}"><b>{"NOT CHECKED" if ok is None else "PASS" if ok else "FIX"}</b></font>', S["cell"]),
                    Paragraph(detail, S["celld"]),
                    Paragraph(f'<font color="#D97757"><b>{fixref}</b></font>' if fixref else "—", S["celld"])])
-t = Table(f_rows, colWidths=[2.0*inch, 0.65*inch, 3.15*inch, 0.9*inch], repeatRows=1)
+t = Table(f_rows, colWidths=[1.95*inch, 0.95*inch, 2.9*inch, 0.9*inch], repeatRows=1)
 style = [("BACKGROUND",(0,0),(-1,0),NAVY),("VALIGN",(0,0),(-1,-1),"TOP"),
          ("LEFTPADDING",(0,0),(-1,-1),8),("RIGHTPADDING",(0,0),(-1,-1),8),
          ("TOPPADDING",(0,0),(-1,-1),5),("BOTTOMPADDING",(0,0),(-1,-1),5),
@@ -307,16 +336,15 @@ if CLIENT.get("self_reported"):
     P("Your Self-Assessment — Not Yet Verified", "h1")
     RULE()
     P("These are the account-level signals a scan can't confirm from the outside \u2014 your Google Business "
-      "Profile, your reviews, your listings on other platforms, and whether AI actually names you. You answered "
-      "them yourself, so we show them as your own snapshot. Two honest points: your AO Score above counts ONLY "
-      "the checks we verified ourselves, so nothing here inflated or deflated your number; and confirming every "
-      "item below \u2014 with your permission \u2014 is exactly what the done-for-you service does.", "body")
+      "Profile, your reviews, your listings on other platforms, and whether AI actually names you. These are your own "
+      "answers from the free scan. Any question you skipped shows as Not sure. None of this moved your AO Score, "
+      "up or down.", "body")
     SP(4)
     _sa = [[Paragraph("<b>Question</b>", S["cellh"]), Paragraph("<b>You said</b>", S["cellh"]),
             Paragraph("<b>Why it matters</b>", S["cellh"])]]
     _amap = {"yes": ("#176350", "YES"), "no": ("#C0392B", "NO"), "unsure": ("#8A7E63", "NOT SURE")}
     for _row in CLIENT["self_reported"]:
-        _q = _row[0]; _ans = (_row[1] or "unsure"); _why = _row[2] if len(_row) > 2 else ""
+        _q = _row[0][:1].upper() + _row[0][1:]; _ans = (_row[1] or "unsure"); _why = _row[2] if len(_row) > 2 else ""
         _col, _lab = _amap.get(_ans, ("#8A7E63", "NOT SURE"))
         _sa.append([Paragraph(_q, S["cell"]),
                     Paragraph(f'<font color="{_col}"><b>{_lab}</b></font>', S["cell"]),
@@ -387,39 +415,50 @@ if CLIENT.get("ai_mention"):
 
 # ===== FIX ROADMAP =====
 P("THE PLAN", "kicker")
-P("Your 5 Priority Fixes", "h1")
+P(f"Your {N} Priority Fixes" if N > 1 else "Your Priority Fix" if N else "Nothing Failed", "h1")
 RULE()
-P("In priority order. Impact and effort are rated out of 5.", "small")
+_open = sum(1 for f in CLIENT["findings"] if f[1] is False)
+if not N: _intro = "Every check we could run passed, so there is nothing to repair. Here is how to stay ahead."
+elif N == 1: _intro = "This is the one thing our scan found to fix."
+elif _open > N: _intro = (f"Start with number 1. The full list shows {_open - N} more "
+                          f"{'item' if _open - N == 1 else 'items'} marked FIX.")
+else: _intro = "Start with number 1."
+P(_intro, "small")
 SP(4)
-for i, (title, why, how, impact, effort) in enumerate(CLIENT["fixes"], 1):
-    dots = lambda n, c: f'<font color="{c}"><b>{"●"*n}</b></font><font color="#E7E1D6"><b>{"●"*(5-n)}</b></font>'
-    block = [
-        Paragraph(f'<font color="#176350"><b>{i}. {title}</b></font>   '
-                  f'<font size="8">impact {dots(impact,"#176350")}  ·  effort {dots(effort,"#D97757")}</font>',
-                  st(f"fx{i}", fontName="Helvetica-Bold", fontSize=11.5, leading=15, spaceBefore=8, spaceAfter=3)),
-        Paragraph(f"<b>Why:</b> {why}", st(f"fw{i}", fontSize=9.5, leading=13.5, leftIndent=16, spaceAfter=2, textColor=SLATE)),
-        Paragraph(f"<b>Do this:</b> {how}", st(f"fh{i}", fontSize=9.5, leading=13.5, leftIndent=16, spaceAfter=6)),
-    ]
+for i, f in enumerate(FIXES, 1):
+    if isinstance(f, dict):
+        worth = ("This one holds your whole score down." if f.get("caps") else
+                 f"Worth about {f['points']} of 100 points" if f.get("points") else "")
+        lines = [("What we found:", f.get("found")), ("Do this:", f["how"])]
+        title = f["title"]
+    else:  # hand-made reports: [title, why, how, impact, effort]
+        title, worth = f[0], ""
+        lines = [("Why:", f[1]), ("Do this:", f[2])]
+    block = [Paragraph(f'<font color="#176350"><b>{i}. {title}</b></font>', st(f"fx{i}", fontName="Helvetica-Bold",
+                       fontSize=11.5, leading=15, spaceBefore=8, spaceAfter=2))]
+    if worth: block.append(Paragraph(worth, st(f"fp{i}", fontSize=8.5, leading=12, leftIndent=16, spaceAfter=2, textColor=SLATE)))
+    block += [Paragraph(f"<b>{a}</b> {b}", st(f"fl{i}{a}", fontSize=9.5, leading=13.5, leftIndent=16, spaceAfter=4))
+              for a, b in lines if b]
     E.append(KeepTogether(block))
 SP(8)
 E.append(callout("BONUS MOVE — PUBLISH ONE THING ONLY YOU CAN PUBLISH",
   "AI can already write generic content itself, so it never needs to cite the business that posts "
-  "\u201c5 tips.\u201d The only content that FORCES a citation is what the machines can't generate: your "
+  "\u201c5 tips.\u201d What it can't generate is your "
   "numbers, your story, what actually happened in your business. One page with real counts, real dates, "
   "one photo, and one thing that went wrong (\u201cWe served 300 tastings this summer \u2014 here's what "
   "people actually chose\u201d) beats ten generic posts. The test: if a competitor could paste your "
   "article on their site and nothing would feel stolen, it's generic. If it would obviously be a lie on "
-  "their site \u2014 that's the page machines have to cite YOU for. Google's own guide calls this "
+  "their site \u2014 that's the page worth quoting. Google's own guide calls this "
   "non-commodity, people-first content with a unique point of view.", LIGHT_AMBER, colors.HexColor("#B4552D")))
 SP(8)
 # ---- Google Profile Scorecard ----
 gbp_items = [
-    ("Claimed & verified", "The profile is claimed and verified by you"),
+    ("Claimed &amp; verified", "The profile is claimed and verified by you"),
     ("100% complete", "Every field filled: categories, services, hours, description, photos"),
     ("Active in last 30 days", "A post or update in the last month (quiet profiles lose visibility)"),
     ("Reviews + responses", "Recent reviews, and you reply to them"),
     ("Products / services listed", "Your offerings and prices are on the profile"),
-    ("Q&A seeded", "You've posted and answered common questions"),
+    ("Q&amp;A seeded", "You've posted and answered common questions"),
 ]
 gbp_rows = [[Paragraph("<b>Google Business Profile — your #1 local asset</b>", S["cellh"]),
              Paragraph("<b>Check yours</b>", S["cellh"])]]
@@ -448,13 +487,19 @@ SP(4)
 E.append(callout("WHY THIS GETS ITS OWN SCORECARD",
   "Google Business Profile is the single biggest local ranking factor there is — it feeds Google Maps "
   "AND Gemini's answers directly. Count your Yes answers above: 5–6 is strong, 3–4 has real upside, "
-  "0–2 means you're leaving local customers on the table every day. Fixing it is free (Fix #2), and "
-  "keeping it optimized every month is the Google Profile Tune-Up on the last page."))
+  "0–2 means it needs work first. You can do all of it yourself for free. If you'd rather not, "
+  "monthly upkeep is part of AO Care on the last page."))
 SP(6)
-E.append(callout("A 30-DAY RHYTHM THAT WORKS",
-  "Week 1: fixes 1–2 (schema + Google Business Profile). Week 2: fixes 3–4 (pricing page + FAQ). "
-  "Week 3: fix 5 (review engine) and re-run the live AI tests. Week 4: re-scan at the audit site and "
-  "watch the score move. Then keep the habit: one content improvement and one GBP post per week."))
+_listings = "claim your free listings (next page)"
+_google = "turn every No on the Google scorecard into a Yes, and ask happy customers for reviews"
+if N > 2:
+    _plan = [f"fixes 1 and 2", f"fix 3" if N == 3 else f"fixes 3 to {N}", f"{_google}. Then {_listings}"]
+elif N:
+    _plan = ["your fix" if N == 1 else "fixes 1 and 2", _google, _listings]
+else:
+    _plan = [_google, _listings, "publish the one page only you could write (the bonus move above)"]
+_plan.append("run the free scan again at aoaudit.com and ask a few AI tools about your business")
+E.append(callout("YOUR NEXT 30 DAYS", " ".join(f"<b>Week {i}:</b> {w}." for i, w in enumerate(_plan, 1))))
 PB()
 
 # ===== PLATFORM PLAYBOOK =====
@@ -471,7 +516,7 @@ plat_rows = [[Paragraph("<b>AI surface</b>", S["cellh"]),
               Paragraph("<b>Your move</b>", S["cellh"])]]
 PLATFORMS = [
     ("ChatGPT & ChatGPT Search",
-     "Bing's index — one large 2026 analysis found ~87% of ChatGPT search citations match Bing's top results — plus OpenAI's own crawler.",
+     "Bing's index, plus OpenAI's own crawler. A Seer Interactive study (February 2025) found about 87% of ChatGPT's search citations matched Bing's top results.",
      "Register at <b>bing.com/webmasters</b> (one-click import from Google Search Console), submit your sitemap, and enable <b>IndexNow</b> so new pages index in minutes. Bing rewards exact-match keywords in titles more than Google does."),
     ("Microsoft Copilot",
      "The Bing index + Bing Places business listings.",
@@ -481,9 +526,9 @@ PLATFORMS = [
      "Complete your GBP and post 1–2× weekly; verify your site in Search Console; keep schema valid."),
     ("Claude (Anthropic)",
      "Web-wide brand presence (what the model learned) plus live web search via ClaudeBot / Claude-SearchBot.",
-     "Keep ClaudeBot allowed, keep your facts in clean HTML and schema, and get discussed on the open web — Claude favors widely-documented businesses. Your llms.txt is also read by Claude-connected agent tools."),
+     "Keep ClaudeBot allowed, keep your facts in clean HTML and schema, and get discussed on the open web — Claude favors widely-documented businesses. If you have an llms.txt file, some AI tools read that too."),
     ("Siri / Apple Intelligence",
-     "Apple Maps — the source Siri checks for local businesses. (Siri's harder questions hand off to ChatGPT, which runs on Bing's index — claim Apple Business AND Bing and you cover both of Siri's brains.)",
+     "Apple Maps — the source Siri checks for local businesses. (Siri hands harder questions to a general AI model that reads the open web, so your website matters there too.)",
      "Storefront? Claim <b>Apple Business</b> at business.apple.com (Business Connect merged into it, April 2026): full profile, photos, action links. Service-area with no public address? Apple's location flow still expects a visitable address — claim the free brand identity anyway (logo in Mail, Caller ID), and surface in Siri indirectly via a strong Yelp listing (a top Apple Maps data source) + your Google service-area profile."),
     ("Amazon Alexa+",
      "Primarily Yelp, plus Bing Places and data aggregators.",
@@ -524,36 +569,33 @@ SP(8)
 E.append(callout("WHAT ABOUT DEEPSEEK, MANUS, MISTRAL, BRAVE LEO, AND WHATEVER LAUNCHES NEXT?",
   "Honest answer: no separate work needed. Smaller and newer AI tools either lean on the big indexes "
   "(Bing, Google, Brave) or browse your site live the way an agent does. If you've done the moves "
-  "above — open crawler access, real HTML, valid schema, claimed profiles, published prices — you are "
-  "automatically visible to all of them, including tools that don't exist yet. Chase surfaces with "
-  "users, not logos.", PALE, SLATE))
+  "above — open crawler access, real HTML, valid schema, claimed profiles, published prices — newer "
+  "tools can read you too.", PALE, SLATE))
 SP(6)
 E.append(callout("THE 90-MINUTE CLAIM SPRINT",
   "In one sitting: Google Business Profile → Bing Webmaster Tools + IndexNow → Bing Places → "
   "Apple Business → Yelp → LinkedIn company page → Facebook/Instagram business profiles → X account. "
-  "All free, identical name/description/hours on every one. Most businesses never get past the first "
-  "— finishing the list puts you ahead of roughly 90% of your market on every AI surface at once."))
+  "All free. Use the same name, description and hours on every one."))
 PB()
 
 # ===== PROJECTION + CTA =====
-P("WHAT HAPPENS IF YOU DO IT", "kicker")
-P("Your Projected Score", "h1")
-RULE()
-E.append(columns([("Today", CLIENT["score"]), ("After the 5 fixes", CLIENT["projected"])],
-                 width=330, highlight=1))
-SP(8)
-P(f"Completing the five priority fixes takes {CLIENT['site']} from <b>{CLIENT['score']} "
-  f"({CLIENT['grade'].lower()})</b> to a projected <b>{CLIENT['projected']} (agent-ready)</b> — past "
-  "the 85 threshold where AI engines can fully see, verify, quote, and transact with your business. "
-  "To be straight with you: the score is a projection of the checks you'd clear, not a guarantee of "
-  "rankings — how fast mentions follow depends on your market and competition. Practitioners "
-  "typically report movement within 4–8 weeks of the fixes going live: retrieval engines like "
-  "Perplexity and Google AI Mode react in weeks; assistant knowledge (ChatGPT, Claude) compounds "
-  "over months.")
+P("WHAT COMES NEXT", "kicker")
+if PROJECTED and N:
+    P("If You Finish the Fix" if N == 1 else "If You Finish the Fixes", "h1")
+    RULE()
+    E.append(columns([("Today", CLIENT["score"]), (f"After {'the fix' if N == 1 else f'{N} fixes'}", PROJECTED)],
+                     width=330, highlight=1))
+    SP(8)
+    P(f"If {'that fix is' if N == 1 else 'both fixes are' if N == 2 else f'all {N} fixes are'} done and nothing else on {SITE} changes, our scan would go from "
+      f"<b>{CLIENT['score']}</b> to about <b>{PROJECTED}</b>. That is our score for how well machines can read your "
+      "site. It is not a promise about rankings, or that AI tools will name you. Nobody can promise that.")
+else:
+    P("Keep Checking", "h1")
+    RULE()
 P("Re-measure monthly", "h2")
 P("Ask ChatGPT, Gemini, and Perplexity: “best [your category] in [your area]” and “what is "
-  f"[{CLIENT['site'].split('.')[0]}]?” — log whether you're mentioned. Re-scan anytime at "
-  "<b>aoaudit.com</b> and watch the score climb as you fix.")
+  f"{escape(CLIENT.get('business') or CLIENT['site'])}?” Write down whether they name you and get the facts right. "
+  "You can run the scan again anytime, free, at <b>aoaudit.com</b>.")
 SP(8)
 E.append(KeepTogether([
   Paragraph("What is the playbook?", S["h2"]),
@@ -579,7 +621,7 @@ E.append(KeepTogether([
   Spacer(1, 6),
   callout("KEEP IT WARM — AO CARE ($249/mo · founding rate $149)",
     "Fixing your AO Score once is the start; staying the answer is the game. AO Care keeps your whole "
-    "score climbing every month: Google Business Profile upkeep (posts, reviews, Q&A, categories — your "
+    "score climbing every month: Google Business Profile upkeep (posts, reviews, Q&amp;A, categories — your "
     "#1 local asset, feeding Maps AND Gemini), a monthly re-scan so you can watch your number hold and "
     "rise, and one improvement applied for you. $249/mo, no contract, cancel anytime — and the first 5 "
     "businesses lock in a founding rate of $149/mo for life. Reply “CARE” to claim the founding rate, or <a href='https://buy.stripe.com/3cIeVedlYetkePX8kD9sk01' color='#1E8468'><b>start AO Care now at $249/mo</b></a>.",
@@ -595,9 +637,9 @@ E.append(KeepTogether([
     "that can't answer that isn't asking for your trust. It's asking you to skip checking.",
     LIGHT_TEAL, TEAL),
   Spacer(1, 10),
-  Paragraph("Report prepared by Alejandro Ojeda · Be the Answer — aoaudit.com · Data: live site scan "
-    "+ AI assistant tests, July 2026. Free-tier and platform behaviors change frequently; figures "
-    "verified at time of writing.", S["small"]),
+  Paragraph("Report prepared by Alejandro Ojeda · Be the Answer — aoaudit.com · Website scan "
+    f"results are from the scan you ran. Report built {CLIENT['date']}. AI companies change how their "
+    "tools work often, so check their own pages before you rely on a detail here.", S["small"]),
 ]))
 
 doc.build(E)

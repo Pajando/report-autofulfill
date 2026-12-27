@@ -44,9 +44,52 @@ VERDICTS = {
 # old grade names from scans before 2026-10-20 map to the new honest wording
 VERDICTS["Half-invisible"] = VERDICTS["Half-readable"]
 VERDICTS["Invisible to AI"] = VERDICTS["Hard for machines to read"]
-ALL_ENGINES = ["ChatGPT / OpenAI", "Claude / Anthropic", "Gemini / Google AI",
+# same names and order as ENGINE_BOTS in the site's scanner.js
+ALL_ENGINES = ["ChatGPT / OpenAI", "Claude / Anthropic", "Gemini (apps & training)",
                "Perplexity", "Meta AI", "Apple Intelligence / Siri", "Amazon Alexa+",
                "DuckDuckGo AI", "Model training (Common Crawl)", "ByteDance / Doubao"]
+ROBOTS_CHECK = "All major AI engines allowed to read your site"
+
+# Points and score caps, copied from scanner.js add(...) and capScore(...). If the scanner changes and
+# these drift, the recomputed score stops matching and the report leaves out points and projections.
+WEIGHTS = {
+    "JSON-LD structured data present": 7, "Organization / LocalBusiness identity schema": 6,
+    "FAQPage schema (answers in a format machines can read)": 5, ROBOTS_CHECK: 6,
+    "llms.txt present": 3, "sitemap.xml present (feeds Google AND Bing→ChatGPT)": 3,
+    "Indexable — no noindex tag": 6, "Snippet-eligible (AI Overviews kill switch off)": 4,
+    "Copilot-eligible (Microsoft's AI kill switch off)": 4, "Content readable without JavaScript": 6,
+    "Title & meta description": 4, "Clear H1 headline": 3, "Images described for machines (alt text)": 2,
+    "Open Graph tags (link previews & social signals)": 2, "Question-style headings (answer-ready structure)": 5,
+    "Freshness signals (dates, current year)": 4, "Pricing transparency": 5,
+    "Linked profiles (socials, review sites)": 5, "Machine-readable contact info": 4,
+    "Online booking / purchase path": 6, "Secure connection (https)": 3,
+}
+CAPS = {"Indexable — no noindex tag": 20, "Content readable without JavaScript": 39,
+        "Snippet-eligible (AI Overviews kill switch off)": 60,
+        "Copilot-eligible (Microsoft's AI kill switch off)": 60}
+
+
+def rescore(findings, fixed=()):
+    """The score the scanner would give if the checks in `fixed` passed. None if a check is unknown."""
+    counted = [(label, status == "pass" or label in fixed) for label, status, _ in findings
+               if status in ("pass", "fail")]
+    if not counted or any(label not in WEIGHTS for label, _ in counted):
+        return None
+    total = sum(WEIGHTS[label] for label, _ in counted)
+    got = sum(WEIGHTS[label] for label, ok in counted if ok)
+    cap = min([CAPS[label] for label, ok in counted if not ok and label in CAPS] or [100])
+    return min(int(got / total * 100 + 0.5), cap)
+
+
+def engine_access(data):
+    """open / training (only future training is blocked) / blocked / unknown, for each AI tool."""
+    status = {f[0]: f[1] for f in data.get("findings", [])}.get(ROBOTS_CHECK)
+    out = {}
+    for engine in ALL_ENGINES:
+        hit = next((b for b in data.get("blocked", []) if b.startswith(engine)), None)
+        out[engine] = ("unknown" if status not in ("pass", "fail") else "open" if not hit
+                       else "training" if "(training-only" in hit else "blocked")
+    return out
 
 
 def _name_matches(business, returned):
@@ -88,41 +131,41 @@ def build_client(data):
     """Transform the site's report_json into the template's CLIENT dict."""
     score = int(data["score"])
     grade = data.get("grade", "Half-readable")
-    fixes = []
-    for fx in data.get("fixes", [])[:5]:
-        text = fx["f"]
-        parts = text.split(". ", 1)
-        why = parts[0].rstrip(".") + "."
-        how = parts[1] if len(parts) > 1 else text
-        impact = 5 if fx.get("w", 5) >= 6 else 4
-        fixes.append((fx["t"], why, how, impact, 2))
-    fix_titles = [f[0] for f in fixes]
+    raw = data.get("findings", [])
+    found = {f[0]: f[2] for f in raw}
+    esc = lambda t: html.escape(str(t or ""), quote=False)  # their page titles can hold < or &, which break the PDF
+    known = rescore(raw) == score
+    total = sum(WEIGHTS[l] for l, s, _ in raw if s in ("pass", "fail")) if known else 0
+    top = data.get("fixes", [])[:5]
+    titles = [fx["t"] for fx in top]
+    fixes = [{"title": esc(fx["t"]), "found": esc(found.get(fx["t"], "")), "how": esc(fx["f"]),
+              "points": max(1, round(WEIGHTS[fx["t"]] / total * 100)) if known and fx["t"] in WEIGHTS else None,
+              "caps": known and fx["t"] in CAPS} for fx in top]
     findings = []
-    for label, status, detail in data.get("findings", []):
-        passed = status == "pass"
-        det = detail if passed or status == "fail" else "Needs a manual check: " + detail
-        ref = ""
-        if not passed and label in fix_titles:
-            ref = f"Fix #{fix_titles.index(label)+1}"
-        elif not passed:
-            ref = "Playbook"
-        findings.append((label, passed, det, ref))
-    blocked = set(data.get("blocked", []))
+    for label, status, detail in raw:
+        if status == "pass":
+            findings.append((esc(label), True, esc(detail), ""))
+        elif status == "fail":
+            ref = f"Fix #{titles.index(label) + 1}" if label in titles else "Playbook"
+            findings.append((esc(label), False, esc(detail), ref))
+        else:
+            findings.append((esc(label), None, "We couldn't read this when we scanned your site. That was a hiccup "
+                             "on our side, so it didn't count against your score.", ""))
     return {
         "site": data["site"],
         "business": data.get("business") or data["site"],
-        "contact": data.get("name") or "there",
+        "contact": data.get("name") or "you",
         "date": date.today().strftime("%B %-d, %Y"),
         "score": score,
         "grade": grade,
-        "verdict": VERDICTS.get(grade, VERDICTS["Half-readable"]),
+        "verdict": VERDICTS.get(grade, VERDICTS["Half-readable"]) if top else
+                   "Every check we could run passed. Re-check every few months, because this changes fast.",
         "pillars": data["pillars"],
-        "engines": {e: (e not in blocked) for e in ALL_ENGINES},
+        "engines": engine_access(data),
         "findings": findings,
-        "self_reported": data.get("self_reported", []),
-        "_reputation": None,
+        "self_reported": [[esc(c) for c in row] for row in data.get("self_reported", [])],
         "fixes": fixes,
-        "projected": max(86, min(95, score + 30)) if score < 86 else min(97, score + 4),
+        "projected": rescore(raw, titles) if known and top else None,
     }
 
 
@@ -141,7 +184,7 @@ def generate_pdf(client):
 
 
 def send_report(user, pw, lead_email, client, pdf_path):
-    first = (client["contact"] or "there").split()[0]
+    first = "there" if client["contact"] == "you" else client["contact"].split()[0]
     biz = client["business"]
     msg = EmailMessage()
     msg["From"] = f"Alejandro Ojeda — Be the Answer <{user}>"
@@ -150,8 +193,8 @@ def send_report(user, pw, lead_email, client, pdf_path):
     msg["Bcc"] = user  # silent copy to Alejandro — identical email + PDF land in his inbox for every report sent
     msg.set_content(f"""Hi {first},
 
-Your full AO Report for {biz} is attached — your AO Score breakdown — every finding from
-your scan explained, and your prioritized fix list.
+Your full AO Report for {biz} is attached. It has your AO Score, every check we ran on
+your site, and {"what to fix first" if client["fixes"] else "what to do next"}.
 
 Two ways to get it all done:
 
@@ -219,7 +262,7 @@ def main():
         client = build_client(data)
         rep = fetch_reputation(client.get("business"), client.get("site"), client.get("locality", ""))
         if rep:
-            client["reputation"] = {"rating": rep["rating"], "count": rep["count"], "source": "Google"}
+            client["reputation"] = {"rating": rep["rating"], "count": rep["count"]}
         pdf = generate_pdf(client)
         print("TEST OK — generated:", pdf)
         return
@@ -287,11 +330,7 @@ def main():
             client = build_client(data)
             rep = fetch_reputation(client.get("business"), client.get("site"), client.get("locality", ""))
             if rep:
-                client["findings"].append((
-                    "Google rating (live pull, report day)", True,
-                    f"{rep['rating']}\u2605 \u00b7 {rep['count']} reviews on Google (official Places data, pulled the day this report was built). "
-                    + ("A strong human-trust signal \u2014 now make the machines see it." if rep["count"] >= 10 else
-                       "A thin review base \u2014 the review-engine fix below matters double."), ""))
+                client["reputation"] = {"rating": rep["rating"], "count": rep["count"]}
             pdf = generate_pdf(client)
             send_report(user, pw, lead_email, client, pdf)
             mark(box, num, DONE_LABEL)
