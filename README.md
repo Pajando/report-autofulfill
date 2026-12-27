@@ -1,7 +1,7 @@
 # Report Auto-Fulfillment
 
 Robot for the [AI Visibility Audit](https://pajando.github.io/ai-visibility-audit/).
-Every 20 minutes a GitHub Action reads new lead emails (FormSubmit → Gmail),
+Every 20 minutes a GitHub Action reads new lead emails (Google Form → Apps Script → Gmail),
 builds the personalized AI Visibility Report PDF, and emails it to the lead
 automatically.
 
@@ -18,10 +18,13 @@ Until the secrets exist, the schedule runs and exits harmlessly.
 
 ## How it works
 
-- `fulfill.py` — polls IMAP for unseen FormSubmit emails with subject
-  "AI Visibility Audit lead", parses the embedded `report_json`, builds the
-  CLIENT dict, renders the PDF via `report_template.py`, sends it via SMTP,
-  marks the email seen. Failures leave the email unseen for automatic retry.
+- The scanner posts each lead to the "AO Audit leads" Google Form. `apps-script/lead-mailer.gs`
+  (lives inside that form) emails it to the inbox with `[AOLEAD]` in the subject.
+- `fulfill.py` — reads those emails, parses `report_json`, renders the PDF via
+  `report_template.py`, emails it, and labels the lead `AO-Processed`.
+- Leads with no scan results get `AO-Manual` and no email: a person has to run the scan.
+- A failed lead turns the run red and is retried next time.
+- Run logs are public: never print a lead's name, email or site.
 - Leads with test addresses (example.com etc.) are skipped.
 - Old-format leads without `report_json` are left for manual handling.
 - Every sent report appears in the Gmail **Sent** folder for auditing.

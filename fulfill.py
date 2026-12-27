@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
 """Auto-fulfillment robot for the AI Visibility Audit.
 
-Every run: read unseen FormSubmit lead emails from Gmail (IMAP), build the
+Every run: read unhandled lead emails from Gmail (IMAP), build the
 personalized report PDF from the embedded report_json, email it to the lead
-from the same Gmail account (SMTP), and mark the lead email as seen.
+from the same Gmail account (SMTP), and label the lead email.
+
+Leads arrive two ways:
+  - Google Form "AO Audit leads" -> its Apps Script emails this inbox, from this inbox,
+    with [AOLEAD] in the subject (since 2026-12-27).
+  - FormSubmit emails (the old way; still read so a late one isn't lost).
+
+This repo and its run logs are PUBLIC: never print a lead's name, email or site.
 
 Runs on a GitHub Actions cron. Exits cleanly (0) when GMAIL_USER /
 GMAIL_APP_PASSWORD secrets are not configured, so the schedule is harmless
@@ -13,11 +20,12 @@ Local test (no email involved):  python3 fulfill.py --test sample_lead.json
 """
 import os, re, sys, json, html, imaplib, smtplib, subprocess, tempfile, email
 from email.message import EmailMessage
-from email.header import decode_header
+from email.header import decode_header, make_header
+from email.utils import parseaddr
 from datetime import date
 
 IMAP_HOST, SMTP_HOST = "imap.gmail.com", "smtp.gmail.com"
-LEAD_SUBJECT = "AO Audit lead"
+LEAD_TAG = "[AOLEAD]"
 SKIP_DOMAINS = ("example.com", "example.org", "test.com")
 DONE_LABEL = "AO-Processed"   # applied after a report is sent (or a lead is intentionally skipped)
 HOLD_LABEL = "AO-Manual"      # applied to leads that need a human (relay outage, old-format)
@@ -126,7 +134,7 @@ def generate_pdf(client):
     out = os.path.join(tempfile.mkdtemp(prefix="fulfill-"),
                        f"AO-Report-{client['site'].replace('/','')}.pdf")
     subprocess.run([sys.executable, os.path.join(here, "report_template.py"), cfg, out],
-                   check=True)
+                   check=True, stdout=subprocess.DEVNULL)
     if not os.path.exists(out):
         raise RuntimeError(f"report not produced at {out}")
     return out
@@ -168,6 +176,16 @@ https://aoaudit.com/""")
         s.send_message(msg)
 
 
+def is_lead(raw_email, user):
+    """Only real lead notifications count, never a reply or forward that quotes one."""
+    m = email.message_from_bytes(raw_email)
+    sender = parseaddr(m.get("From", ""))[1].lower()
+    subject = str(make_header(decode_header(m.get("Subject", ""))))
+    if sender.endswith("@formsubmit.co"):
+        return True
+    return sender == user.strip().lower() and subject.startswith("AO Audit lead") and LEAD_TAG in subject
+
+
 def extract_report_json(raw_email):
     m = email.message_from_bytes(raw_email)
     bodies = []
@@ -182,18 +200,14 @@ def extract_report_json(raw_email):
         hit = re.search(r"report_json.*?(\{.*)", body, re.S)
         if not hit:
             continue
-        blob = html.unescape(hit.group(1))
-        # trim to the balanced JSON object
-        depth = 0
-        for i, ch in enumerate(blob):
-            if ch == "{": depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth == 0:
-                    try:
-                        return json.loads(blob[:i+1])
-                    except json.JSONDecodeError:
-                        break
+        # try the text as it is, then with HTML entities undone (HTML bodies)
+        for blob in (hit.group(1), html.unescape(hit.group(1))):
+            try:
+                data = json.JSONDecoder().raw_decode(blob)[0]
+            except json.JSONDecodeError:
+                continue
+            if isinstance(data, dict) and "site" in data:
+                return data
     return None
 
 
@@ -219,11 +233,12 @@ def main():
     # Label-based dedup (not UNSEEN): find lead emails NOT yet handled, whether or not a human
     # has opened them. Fixes the silent lead loss where reading the notification marked it Seen
     # and the robot skipped it forever.
-    # every formsubmit.co email to this inbox is an AO audit lead (that's the only form using it)
-    raw = f'from:formsubmit.co -label:{DONE_LABEL} -label:{HOLD_LABEL}'
+    # no quotes inside the query: Gmail's IMAP search rejects nested quotes
+    raw = f'{{from:formsubmit.co subject:AOLEAD}} -label:{DONE_LABEL} -label:{HOLD_LABEL}'
     ok, ids = box.search(None, 'X-GM-RAW', f'"{raw}"')
     ids = ids[0].split() if ok == "OK" else []
     print(f"{len(ids)} new lead(s)")
+    failed = 0
     for num in ids:
         # belt-and-suspenders: recheck labels per message in case the search filter drifts
         okl, lab = box.fetch(num, "(X-GM-LABELS)")
@@ -233,9 +248,16 @@ def main():
         ok, parts = box.fetch(num, "(RFC822)")
         if ok != "OK":
             continue
+        if not is_lead(parts[0][1], user):
+            continue
         data = extract_report_json(parts[0][1])
         if not data:
             print(f"  lead {num.decode()}: no report_json (old-format lead) — flagged {HOLD_LABEL} for manual handling")
+            mark(box, num, HOLD_LABEL)
+            continue
+        if not data.get("findings"):
+            # nothing was checked, so any score here is false (an Aug 2026 lead got 0/100 and crashed the report)
+            print(f"  lead {num.decode()}: no scan results — flagged {HOLD_LABEL} for a manual scan")
             mark(box, num, HOLD_LABEL)
             continue
         if data.get("scan_status") in ("site_unreachable", "relay_outage") or data.get("score") in (None, "", "not scored"):
@@ -256,7 +278,7 @@ def main():
             m = re.search(r"email</td>\s*<td[^>]*>.*?([\w.+-]+@[\w.-]+\.\w+)", body, re.S | re.I)
             lead_email = m.group(1) if m else ""
         if not lead_email or lead_email.split("@")[-1].lower() in SKIP_DOMAINS:
-            print(f"  lead {num.decode()}: no usable email ({lead_email!r}) — marked {DONE_LABEL}")
+            print(f"  lead {num.decode()}: no usable email — marked {DONE_LABEL}")
             mark(box, num, DONE_LABEL)
             continue
         try:
@@ -272,10 +294,14 @@ def main():
             send_report(user, pw, lead_email, client, pdf)
             mark(box, num, DONE_LABEL)
             box.store(num, "+FLAGS", "\\Seen")
-            print(f"  sent {client['site']} ({client['score']}/100) -> {lead_email}")
+            print(f"  lead {num.decode()}: report sent")
         except Exception as e:
-            print(f"  lead {num.decode()}: FAILED — {e} (no label — retried next run)")
+            failed += 1
+            print(f"  lead {num.decode()}: FAILED — {type(e).__name__} (no label — retried next run)")
     box.logout()
+    if failed:
+        # a red run makes GitHub email Alejandro; before this, failures looked like success
+        sys.exit(f"{failed} lead(s) failed")
 
 
 if __name__ == "__main__":

@@ -4,6 +4,10 @@ on:
     - cron: "*/20 * * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   fulfill:
     runs-on: ubuntu-latest
@@ -17,3 +21,8 @@ jobs:
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+      # GitHub switches off schedules after 60 quiet days (it did in October 2026). Re-enabling resets that clock.
+      - if: always()
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/fulfill.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
