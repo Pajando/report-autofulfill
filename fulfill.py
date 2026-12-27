@@ -6,7 +6,7 @@ personalized report PDF from the embedded report_json, email it to the lead
 from the same Gmail account (SMTP), and label the lead email.
 
 Leads arrive two ways:
-  - Google Form "AO Audit leads" -> its Apps Script emails this inbox, from this inbox,
+  - Google Form "Ojeda Works - Website check leads" -> its Apps Script emails this inbox, from this inbox,
     with [AOLEAD] in the subject (since 2026-12-27).
   - FormSubmit emails (the old way; still read so a late one isn't lost).
 
@@ -187,7 +187,7 @@ def send_report(user, pw, lead_email, client, pdf_path):
     first = "there" if client["contact"] == "you" else client["contact"].split()[0]
     biz = client["business"]
     msg = EmailMessage()
-    msg["From"] = f"Alejandro Ojeda — Be the Answer <{user}>"
+    msg["From"] = f"Alejandro Ojeda, Ojeda Works <{user}>"
     msg["To"] = lead_email
     msg["Subject"] = f"Your AO Report — {biz} ({client['score']}/100)"
     msg["Bcc"] = user  # silent copy to Alejandro — identical email + PDF land in his inbox for every report sent
@@ -209,7 +209,7 @@ Two ways to get it all done:
 Questions about anything in the report? Just hit reply — a human reads this.
 
 Alejandro
-Be the Answer — aoaudit.com
+Ojeda Works
 https://aoaudit.com/""")
     with open(pdf_path, "rb") as f:
         msg.add_attachment(f.read(), maintype="application", subtype="pdf",
@@ -226,7 +226,7 @@ def is_lead(raw_email, user):
     subject = str(make_header(decode_header(m.get("Subject", ""))))
     if sender.endswith("@formsubmit.co"):
         return True
-    return sender == user.strip().lower() and subject.startswith("AO Audit lead") and LEAD_TAG in subject
+    return sender == user.strip().lower() and subject.startswith(("Ojeda Works lead", "AO Audit lead")) and LEAD_TAG in subject
 
 
 def extract_report_json(raw_email):

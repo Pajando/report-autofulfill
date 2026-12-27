@@ -1,13 +1,13 @@
 /**
- * AO Audit leads -> Alejandro's inbox -> report robot.
- * Lives inside the "AO Audit leads" Google Form (Apps Script). Run setup() once.
+ * Website check leads -> Alejandro's inbox -> report robot.
+ * Lives inside the "Ojeda Works - Website check leads" Google Form (Apps Script). Run setup() once.
  * A lead is always saved in the form and its Sheet first, so nothing is lost if this fails.
  */
 function setup() {
   const form = FormApp.getActiveForm();
   const on = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'onLead');
   if (!on) ScriptApp.newTrigger('onLead').forForm(form).onFormSubmit().create();
-  console.log('AO Audit lead emails are on.');
+  console.log('Ojeda Works lead emails are on.');
 }
 
 function onLead(e) {
@@ -20,8 +20,8 @@ function onLead(e) {
 
   MailApp.sendEmail({
     to: Session.getEffectiveUser().getEmail(),
-    name: 'AO Audit lead',
-    subject: `AO Audit lead — ${business} ${scored ? 'scored ' + a.Score : "couldn't be scanned, run it manually"} [AOLEAD]`,
+    name: 'Ojeda Works lead',
+    subject: `Ojeda Works lead — ${business} ${scored ? 'scored ' + a.Score : "couldn't be scanned, run it manually"} [AOLEAD]`,
     body: [
       `Name: ${oneLine(a.Name, 80) || '(not given)'}`,
       `Email: ${oneLine(a.Email, 200)}`,
@@ -48,12 +48,12 @@ function sendReply(a, site, scored, oneLine) {
   const safeSite = /^[a-z0-9.-]{3,100}$/i.test(site) ? site : 'your website';
   MailApp.sendEmail({
     to: email,
-    name: 'Alejandro Ojeda, AO Audit',
+    name: 'Alejandro Ojeda, Ojeda Works',
     subject: scored ? 'Your AO Report is on its way' : 'We got your request',
     body: (scored
       ? `Hi,\n\nThanks for scanning ${safeSite}. Your AO Score is ${a.Score} out of 100.\n\nYour full report, with every finding explained and what to fix first, will be in this inbox within 48 hours.`
       : `Hi,\n\nThanks for asking us to check ${safeSite}.\n\nOur scanner couldn't open your site this time. That doesn't mean AI can't read it, so we didn't give you a score. We'll open your site by hand and email you what we find.`)
-      + '\n\nQuestions? Just reply.\n\nAlejandro\naoaudit.com',
+      + '\n\nQuestions? Just reply.\n\nAlejandro\nOjeda Works\naoaudit.com',
   });
 }
 
@@ -81,8 +81,8 @@ function startRobot() {
   console.error('Robot did not start: ' + problem);
   MailApp.sendEmail({
     to: Session.getEffectiveUser().getEmail(),
-    name: 'AO Audit robot',
-    subject: 'AO Audit: the report robot did not start right away',
+    name: 'Ojeda Works robot',
+    subject: 'Ojeda Works: the report robot did not start right away',
     body: `The lead is saved, and the report will go out on the next scheduled run, which can take hours.\n\nReason: ${problem}. If it says 401, the GitHub key expired or was removed and needs replacing.`,
   });
 }

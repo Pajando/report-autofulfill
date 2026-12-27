@@ -94,7 +94,7 @@ def cover_page(cv, doc):
     cv.drawString(1*inch, H-7.55*inch, "How visible your business is to ChatGPT, Gemini, Claude, Perplexity,")
     cv.drawString(1*inch, H-7.8*inch, "Google AI Mode, and the AI agents that now book and buy for customers.")
     cv.setFillColor(colors.HexColor("#8A857B")); cv.setFont("Helvetica", 9.5)
-    cv.drawString(1*inch, 0.85*inch, "Prepared by The AO Audit · Be the Answer · aoaudit.com")
+    cv.drawString(1*inch, 0.85*inch, "Prepared by Ojeda Works · Be the Answer · aoaudit.com")
     cv.restoreState()
 
 def content_page(cv, doc):
@@ -162,7 +162,7 @@ def columns(pairs, width=430, height=170, highlight=0):
 # ---------- document ----------
 doc = BaseDocTemplate(OUT, pagesize=letter, leftMargin=0.9*inch, rightMargin=0.9*inch,
                       topMargin=0.72*inch, bottomMargin=0.85*inch,
-                      title=f"AO Report — {CLIENT['site']}", author="Be the Answer")
+                      title=f"AO Report — {CLIENT['site']}", author="Ojeda Works")
 frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="main")
 doc.addPageTemplates([PageTemplate(id="cover", frames=[frame], onPage=cover_page),
                       PageTemplate(id="content", frames=[frame], onPage=content_page)])
@@ -637,7 +637,7 @@ E.append(KeepTogether([
     "that can't answer that isn't asking for your trust. It's asking you to skip checking.",
     LIGHT_TEAL, TEAL),
   Spacer(1, 10),
-  Paragraph("Report prepared by Alejandro Ojeda · Be the Answer — aoaudit.com · Website scan "
+  Paragraph("Report prepared by Alejandro Ojeda, Ojeda Works · aoaudit.com · Website scan "
     f"results are from the scan you ran. Report built {CLIENT['date']}. AI companies change how their "
     "tools work often, so check their own pages before you rely on a detail here.", S["small"]),
 ]))

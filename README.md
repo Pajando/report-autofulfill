@@ -18,7 +18,7 @@ Until the secrets exist, the schedule runs and exits harmlessly.
 
 ## How it works
 
-- The scanner posts each lead to the "AO Audit leads" Google Form. `apps-script/lead-mailer.gs`
+- The scanner posts each lead to the "Ojeda Works - Website check leads" Google Form. `apps-script/lead-mailer.gs`
   (lives inside that form) emails it to the inbox with `[AOLEAD]` in the subject.
 - `fulfill.py` — reads those emails, parses `report_json`, renders the PDF via
   `report_template.py`, emails it, and labels the lead `AO-Processed`.
